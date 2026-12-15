@@ -145,7 +145,20 @@ def build_embeds(changes, names):
         sections.append(f"✏️ **Scripts modifiés ({len(edited_cards)})**\n" + "\n".join(limited(lines)))
 
     if new_pics:
-        sections.append(f"🖼️ **Nouvelles illustrations : {len(new_pics)}**")
+        header = f"🖼️ **Nouvelles illustrations ({len(new_pics)})**"
+
+        # Les images rattachées à une nouvelle carte ont déjà leur lien
+        # dans la section « Nouvelles cartes » : on ne liste que les autres.
+        other_pics = {i: p for i, p in new_pics.items() if i not in new_cards}
+        if other_pics:
+            lines = []
+            for pic_id, path in sorted(other_pics.items()):
+                name = names.get(pic_id)
+                label = f"**{name}** (`{pic_id}`)" if name else f"`{pic_id}`"
+                lines.append(f"• {label} — [voir l'image]({raw_url(path)})")
+            header += "\n" + "\n".join(limited(lines))
+
+        sections.append(header)
 
     commits = commit_lines()
     if commits:
