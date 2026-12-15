@@ -67,20 +67,6 @@ def load_card_names():
             print(f"Lecture de {cdb} impossible : {e}", file=sys.stderr)
     return names
 
-
-def commit_lines():
-    """Derniers commits du push, au format « abc1234 message »."""
-    if BEFORE and set(BEFORE) != {"0"}:
-        cmd = ["git", "log", f"{BEFORE}..{SHA}", "--pretty=%h %s", f"-n{MAX_COMMITS}"]
-    else:
-        cmd = ["git", "log", "--pretty=%h %s", "-n1", SHA]
-    try:
-        out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return []
-    return [l for l in out.splitlines() if l.strip()]
-
-
 # --------------------------------------------------------------------------- #
 # URLs
 # --------------------------------------------------------------------------- #
@@ -159,10 +145,6 @@ def build_embeds(changes, names):
             header += "\n" + "\n".join(limited(lines))
 
         sections.append(header)
-
-    commits = commit_lines()
-    if commits:
-        sections.append("📝 **Commits**\n" + "\n".join(f"• `{c.split(' ', 1)[0]}` {c.split(' ', 1)[-1]}" for c in commits))
 
     if not sections:
         sections.append("Aucun ajout de carte ou d'illustration détecté dans ce push.")
