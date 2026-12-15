@@ -4,6 +4,7 @@
 Entrées :
   - changes.txt : sortie de `git diff --name-status BEFORE AFTER`
   - variables d'environnement : WEBHOOK (obligatoire), BEFORE (conseillée),
+    PING (optionnelle, ex. "<@&123456789012345678>"),
     plus GITHUB_REPOSITORY / GITHUB_SHA / GITHUB_ACTOR / GITHUB_REF_NAME
     (fournies automatiquement par GitHub Actions).
 
@@ -15,8 +16,8 @@ import json
 import os
 import re
 import sqlite3
-import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from urllib.parse import quote
@@ -27,10 +28,12 @@ SHA = os.environ.get("GITHUB_SHA", "HEAD")
 BEFORE = os.environ.get("BEFORE", "")
 ACTOR = os.environ.get("GITHUB_ACTOR", "")
 BRANCH = os.environ.get("GITHUB_REF_NAME", "main")
+PING = os.environ.get("PING", "")
 
 MAX_IMAGES = 4        # images affichées dans le message (Discord : 10 embeds max)
 MAX_LINES = 25        # lignes listées par section avant « et N autres »
-MAX_COMMITS = 5
+MAX_DESC = 3800       # taille max d'une description (limite Discord : 4096)
+MAX_MESSAGES = 10      # garde-fou anti-spam : nombre max de messages par push
 
 LUA_RE = re.compile(r"^script/(?:.+/)?c(\d+)\.lua$")
 PIC_RE = re.compile(r"^pics/(\d+)\.(?:jpe?g|png)$", re.IGNORECASE)
@@ -55,8 +58,11 @@ def read_changes(path="changes.txt"):
 
 
 def load_card_names():
-    """Construit {id: nom} à partir de tous les .cdb à la racine du dépôt."""
+    """Construit {id: nom} à partir de tous les .cdb du dépôt, sous-dossiers compris."""
     names = {}
+
+    # Les bases les plus profondes sont lues d'abord, celles de la racine en dernier :
+    # en cas d'ID en double, tes cartes perso (à la racine) gardent la priorité.
     cdbs = sorted(
         glob.glob("**/*.cdb", recursive=True),
         key=lambda p: (-p.count(os.sep), p),
@@ -71,6 +77,7 @@ def load_card_names():
         except sqlite3.Error as e:
             print(f"Lecture de {cdb} impossible : {e}", file=sys.stderr)
     return names
+
 
 # --------------------------------------------------------------------------- #
 # URLs
@@ -99,7 +106,25 @@ def limited(lines, limit=MAX_LINES):
         return lines
     return lines[:limit] + [f"… et {len(lines) - limit} autre(s)"]
 
+
+def chunk_text(text, limit=MAX_DESC):
+    """Coupe le texte en morceaux ≤ limit, uniquement entre deux lignes."""
+    chunks, current = [], ""
+    for line in text.split("\n"):
+        if len(line) > limit:
+            line = line[: limit - 1] + "…"
+        if current and len(current) + len(line) + 1 > limit:
+            chunks.append(current.strip("\n"))
+            current = line
+        else:
+            current = f"{current}\n{line}" if current else line
+    if current.strip("\n"):
+        chunks.append(current.strip("\n"))
+    return chunks
+
+
 def build_embeds(changes, names):
+    """Retourne une liste de messages ; chaque message est une liste d'embeds."""
     new_cards, edited_cards, new_pics = {}, {}, {}
 
     for status, path in changes:
@@ -115,6 +140,9 @@ def build_embeds(changes, names):
         if m and status in ("A", "R"):
             new_pics[int(m.group(1))] = path
 
+    if not new_cards and not new_pics:
+        return []
+    
     sections = []
 
     if new_cards:
@@ -150,65 +178,98 @@ def build_embeds(changes, names):
 
         sections.append(header)
 
-    if not sections:
-        sections.append("Aucun ajout de carte ou d'illustration détecté dans ce push.")
-
     # Images à afficher : d'abord celles des nouvelles cartes, puis les autres
     ordered_ids = [i for i in sorted(new_cards) if i in new_pics]
     ordered_ids += [i for i in sorted(new_pics) if i not in new_cards]
     shown = ordered_ids[:MAX_IMAGES]
 
     url = overview_url()
+    chunks = chunk_text("\n\n".join(sections))
+
+    if len(chunks) > MAX_MESSAGES:
+        chunks = chunks[:MAX_MESSAGES]
+        chunks[-1] += "\n\n… liste tronquée, voir le lien du titre pour le détail complet."
+
+    total = len(chunks)
+    suffix = f" (1/{total})" if total > 1 else ""
+
     main = {
-        "title": f"Nouveautés sur {BRANCH}",
+        "title": f"Nouveautés sur {BRANCH}{suffix}",
         "url": url,
-        "description": "\n\n".join(sections)[:4000],
+        "description": chunks[0],
         "color": 0x5865F2,
     }
     if ACTOR:
         main["footer"] = {"text": f"par {ACTOR}"}
 
-    embeds = [main]
+    first = [main]
     if shown:
         main["image"] = {"url": raw_url(new_pics[shown[0]])}
         # Même `url` que l'embed principal → Discord les regroupe en galerie
         for pic_id in shown[1:]:
-            embeds.append({"url": url, "image": {"url": raw_url(new_pics[pic_id])}})
+            first.append({"url": url, "image": {"url": raw_url(new_pics[pic_id])}})
 
-    return embeds
+    messages = [first]
+    for n, chunk in enumerate(chunks[1:], start=2):
+        messages.append([{
+            "title": f"Nouveautés sur {BRANCH} ({n}/{total})",
+            "url": url,
+            "description": chunk,
+            "color": 0x5865F2,
+        }])
+    return messages
 
 
 # --------------------------------------------------------------------------- #
 # Envoi
 # --------------------------------------------------------------------------- #
 
-def send(embeds):
-    payload = json.dumps({"username": "LeMeubleRobotisé", "embeds": embeds[:10]}).encode("utf-8")
-    req = urllib.request.Request(
-        WEBHOOK,
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            # Discord refuse parfois le User-Agent par défaut de urllib
-            "User-Agent": "EdoRandomCustom-notifier (GitHub Actions)",
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            print(f"Discord a répondu {resp.status}")
-    except urllib.error.HTTPError as e:
-        print(f"Erreur Discord {e.code} : {e.read().decode('utf-8', 'replace')}", file=sys.stderr)
-        sys.exit(1)
+def post(embeds, content=""):
+    body = {"username": "LeMeubleRobotisé", "embeds": embeds[:10]}
+    if content:
+        body["content"] = content
+    payload = json.dumps(body).encode("utf-8")
+
+    for attempt in range(3):
+        req = urllib.request.Request(
+            WEBHOOK,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                # Discord refuse parfois le User-Agent par défaut de urllib
+                "User-Agent": "EdoRandomCustom-notifier (GitHub Actions)",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                print(f"Discord a répondu {resp.status}")
+                return
+        except urllib.error.HTTPError as e:
+            err = e.read().decode("utf-8", "replace")
+            if e.code == 429 and attempt < 2:   # trop de requêtes : on attend, puis on réessaie
+                try:
+                    wait = float(json.loads(err).get("retry_after", 2))
+                except (ValueError, TypeError):
+                    wait = 2
+                time.sleep(wait + 0.5)
+                continue
+            print(f"Erreur Discord {e.code} : {err}", file=sys.stderr)
+            sys.exit(1)
 
 
 def main():
     if not WEBHOOK:
         print("Variable WEBHOOK vide : secret DISCORD_WEBHOOK_URL manquant ?", file=sys.stderr)
         sys.exit(1)
-    changes = read_changes()
-    embeds = build_embeds(changes, load_card_names())
-    send(embeds)
+    messages = build_embeds(read_changes(), load_card_names())
+    if not messages:
+        print("Aucun nouveau script ni nouvelle illustration : pas de message envoyé.")
+        return
+    for i, embeds in enumerate(messages):
+        # Le ping n'est envoyé que sur le premier message
+        post(embeds, content=PING if i == 0 else "")
+        time.sleep(1)      # évite de saturer le webhook entre deux messages
 
 
 if __name__ == "__main__":
