@@ -184,7 +184,7 @@ def build_embeds(changes, names):
 # --------------------------------------------------------------------------- #
 
 def send(embeds):
-    payload = json.dumps({"username": "EdoRandomCustom", "embeds": embeds[:10]}).encode("utf-8")
+    payload = json.dumps({"username": "LeMeubleRobotisé", "embeds": embeds[:10]}).encode("utf-8")
     req = urllib.request.Request(
         WEBHOOK,
         data=payload,
