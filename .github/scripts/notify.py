@@ -29,7 +29,7 @@ ACTOR = os.environ.get("GITHUB_ACTOR", "")
 BRANCH = os.environ.get("GITHUB_REF_NAME", "main")
 
 MAX_IMAGES = 4        # images affichées dans le message (Discord : 10 embeds max)
-MAX_LINES = 10        # lignes listées par section avant « et N autres »
+MAX_LINES = 25        # lignes listées par section avant « et N autres »
 MAX_COMMITS = 5
 
 LUA_RE = re.compile(r"^script/(?:.+/)?c(\d+)\.lua$")
@@ -93,12 +93,6 @@ def overview_url():
 # --------------------------------------------------------------------------- #
 # Construction du message
 # --------------------------------------------------------------------------- #
-
-def limited(lines, limit=MAX_LINES):
-    if len(lines) <= limit:
-        return lines
-    return lines[:limit] + [f"… et {len(lines) - limit} autre(s)"]
-
 
 def build_embeds(changes, names):
     new_cards, edited_cards, new_pics = {}, {}, {}
