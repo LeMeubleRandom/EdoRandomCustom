@@ -1,0 +1,26 @@
+name: Notify Discord
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Détecter les nouveaux fichiers
+        id: diff
+        run: |
+          BEFORE=${{ github.event.before }}
+          AFTER=${{ github.sha }}
+          git diff --name-status $BEFORE $AFTER > changes.txt
+          cat changes.txt
+
+      - name: Envoyer sur Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python3 .github/scripts/notify.py
