@@ -1,0 +1,17 @@
+{
+	"repos": [
+		{
+			"url": "https://github.com/LeMeubleRandom/EdoRandomCustom",
+			"repo_name": "EdoRandomCustom",
+			"repo_path": "./repositories/edo-random-custom",
+			"has_core": false,
+			"script_path": "script",
+			"pics_path": "pics",
+			"should_update": true,
+			"should_read": true
+		}
+	],
+	"urls": [],
+	"servers": [],
+	"posixPathExtension": "/usr/local/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands"
+}
