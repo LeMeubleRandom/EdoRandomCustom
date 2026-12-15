@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
 
+env:
+  BEFORE: ${{ github.event.before }}
+
 jobs:
   notify:
     runs-on: ubuntu-latest
@@ -15,9 +18,11 @@ jobs:
       - name: Détecter les nouveaux fichiers
         id: diff
         run: |
-          BEFORE=${{ github.event.before }}
-          AFTER=${{ github.sha }}
-          git diff --name-status $BEFORE $AFTER > changes.txt
+          if [[ "$BEFORE" =~ ^0+$ ]]; then
+            git diff-tree --root --name-status -r "${{ github.sha }}" > changes.txt
+          else
+            git diff --name-status "$BEFORE" "${{ github.sha }}" > changes.txt
+          fi
           cat changes.txt
 
       - name: Envoyer sur Discord
