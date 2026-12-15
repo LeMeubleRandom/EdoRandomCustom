@@ -94,6 +94,11 @@ def overview_url():
 # Construction du message
 # --------------------------------------------------------------------------- #
 
+def limited(lines, limit=MAX_LINES):
+    if len(lines) <= limit:
+        return lines
+    return lines[:limit] + [f"… et {len(lines) - limit} autre(s)"]
+
 def build_embeds(changes, names):
     new_cards, edited_cards, new_pics = {}, {}, {}
 
