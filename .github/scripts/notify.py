@@ -57,7 +57,12 @@ def read_changes(path="changes.txt"):
 def load_card_names():
     """Construit {id: nom} à partir de tous les .cdb à la racine du dépôt."""
     names = {}
-    for cdb in glob.glob("*.cdb"):
+    cdbs = sorted(
+        glob.glob("**/*.cdb", recursive=True),
+        key=lambda p: (-p.count(os.sep), p),
+    )
+
+    for cdb in cdbs:
         try:
             con = sqlite3.connect(cdb)
             for card_id, name in con.execute("SELECT id, name FROM texts"):
