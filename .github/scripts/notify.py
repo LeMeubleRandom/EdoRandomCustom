@@ -34,7 +34,7 @@ MAX_IMAGES = 4              # images par message (galerie)
 MAX_IMAGE_MESSAGES = 5      # nombre max de messages d'images (5 × 4 = 20 images)
 MAX_LINES = 25              # lignes listées par section avant « et N autres »
 MAX_DESC = 3800             # taille max d'une description (limite Discord : 4096)
-MAX_MESSAGES = 10           # garde-fou anti-spam : nombre max de messages par push
+MAX_MESSAGES = 10           # nombre max de messages de texte (les galeries sont comptées à part)
 
 LUA_RE = re.compile(r"^script/(?:.+/)?c(\d+)\.lua$")
 PIC_RE = re.compile(r"^pics/(\d+)\.(?:jpe?g|png)$", re.IGNORECASE)
@@ -127,6 +127,7 @@ def chunk_text(text, limit=MAX_DESC):
 def build_embeds(changes, names):
     """Retourne une liste de messages ; chaque message est une liste d'embeds."""
     new_cards, edited_cards, new_pics = {}, {}, {}
+    updated_ids = set()     # images remplacées sous le même nom (statut M)
 
     for status, path in changes:
         m = LUA_RE.match(path)
@@ -138,12 +139,16 @@ def build_embeds(changes, names):
                 edited_cards[card_id] = path
             continue
         m = PIC_RE.match(path)
-        if m and status in ("A", "R"):
-            new_pics[int(m.group(1))] = path
+        if m and status in ("A", "R", "M"):
+            pic_id = int(m.group(1))
+            new_pics[pic_id] = path
+            if status == "M":
+                updated_ids.add(pic_id)
 
+    # Verrou : pas de message sans nouveau script ni illustration ajoutée/remplacée
     if not new_cards and not new_pics:
         return []
-    
+
     sections = []
 
     if new_cards:
@@ -164,7 +169,10 @@ def build_embeds(changes, names):
         sections.append(f"✏️ **Scripts modifiés ({len(edited_cards)})**\n" + "\n".join(limited(lines)))
 
     if new_pics:
-        header = f"🖼️ **Nouvelles illustrations ({len(new_pics)})**"
+        if updated_ids:
+            header = f"🖼️ **Illustrations ({len(new_pics)})** · 🔄 = image remplacée"
+        else:
+            header = f"🖼️ **Nouvelles illustrations ({len(new_pics)})**"
 
         # Les images rattachées à une nouvelle carte ont déjà leur lien
         # dans la section « Nouvelles cartes » : on ne liste que les autres.
@@ -174,7 +182,8 @@ def build_embeds(changes, names):
             for pic_id, path in sorted(other_pics.items()):
                 name = names.get(pic_id)
                 label = f"**{name}** (`{pic_id}`)" if name else f"`{pic_id}`"
-                lines.append(f"• {label} — [voir l'image]({raw_url(path)})")
+                mark = "🔄 " if pic_id in updated_ids else ""
+                lines.append(f"• {mark}{label} — [voir l'image]({raw_url(path)})")
             header += "\n" + "\n".join(limited(lines))
 
         sections.append(header)
