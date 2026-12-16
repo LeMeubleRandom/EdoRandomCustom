@@ -28,6 +28,7 @@ jobs:
       - name: Envoyer sur Discord
         env:
           WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          WEBHOOK_2: ${{ secrets.DISCORD_WEBHOOK_URL_2 }}
           BEFORE: ${{ github.event.before }}
           PING: "<@&1404401055373987920>"
         run: python3 .github/scripts/notify.py
