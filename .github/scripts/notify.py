@@ -23,12 +23,14 @@ import urllib.request
 from urllib.parse import quote
 
 WEBHOOK = os.environ.get("WEBHOOK", "")
+WEBHOOK_2 = os.environ.get("WEBHOOK_2", "")     # second salon (optionnel)
 REPO = os.environ.get("GITHUB_REPOSITORY", "LeMeubleRandom/EdoRandomCustom")
 SHA = os.environ.get("GITHUB_SHA", "HEAD")
 BEFORE = os.environ.get("BEFORE", "")
 ACTOR = os.environ.get("GITHUB_ACTOR", "")
 BRANCH = os.environ.get("GITHUB_REF_NAME", "main")
 PING = os.environ.get("PING", "")
+PING_2 = ""
 
 MAX_IMAGES = 3              # images par message (galerie)
 MAX_IMAGE_MESSAGES = 10      # nombre max de messages d'images (10 × 3 = 30 images)
@@ -243,7 +245,8 @@ def build_embeds(changes, names):
 # Envoi
 # --------------------------------------------------------------------------- #
 
-def post(embeds, content=""):
+def post(webhook, embeds, content=""):
+    """Envoie un message. Retourne True en cas de succès, False sinon."""
     body = {"username": "LeMeubleRobotisé", "embeds": embeds[:10]}
     if content:
         body["content"] = content
@@ -251,7 +254,7 @@ def post(embeds, content=""):
 
     for attempt in range(3):
         req = urllib.request.Request(
-            WEBHOOK,
+            webhook,
             data=payload,
             headers={
                 "Content-Type": "application/json",
@@ -263,7 +266,7 @@ def post(embeds, content=""):
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
                 print(f"Discord a répondu {resp.status}")
-                return
+                return True
         except urllib.error.HTTPError as e:
             err = e.read().decode("utf-8", "replace")
             if e.code == 429 and attempt < 2:   # trop de requêtes : on attend, puis on réessaie
@@ -274,7 +277,8 @@ def post(embeds, content=""):
                 time.sleep(wait + 0.5)
                 continue
             print(f"Erreur Discord {e.code} : {err}", file=sys.stderr)
-            sys.exit(1)
+            return False
+    return False
 
 
 def main():
@@ -285,10 +289,23 @@ def main():
     if not messages:
         print("Aucun nouveau script ni nouvelle illustration : pas de message envoyé.")
         return
-    for i, embeds in enumerate(messages):
-        # Le ping n'est envoyé que sur le premier message
-        post(embeds, content=PING if i == 0 else "")
-        time.sleep(1)      # évite de saturer le webhook entre deux messages
+    # (webhook, ping) pour chaque salon configuré
+    targets = [(WEBHOOK, PING)]
+    if WEBHOOK_2:
+        targets.append((WEBHOOK_2, PING_2))
+
+    failed = False
+    for n, (webhook, ping) in enumerate(targets, start=1):
+        print(f"Envoi vers le webhook {n}")
+        for i, embeds in enumerate(messages):
+            # Le ping n'est envoyé que sur le premier message
+            if not post(webhook, embeds, content=ping if i == 0 else ""):
+                failed = True
+                break      # on abandonne ce salon, mais on tente quand même le suivant
+            time.sleep(1)  # évite de saturer le webhook entre deux messages
+
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
