@@ -30,10 +30,11 @@ ACTOR = os.environ.get("GITHUB_ACTOR", "")
 BRANCH = os.environ.get("GITHUB_REF_NAME", "main")
 PING = os.environ.get("PING", "")
 
-MAX_IMAGES = 4        # images affichées dans le message (Discord : 10 embeds max)
-MAX_LINES = 25        # lignes listées par section avant « et N autres »
-MAX_DESC = 3800       # taille max d'une description (limite Discord : 4096)
-MAX_MESSAGES = 10      # garde-fou anti-spam : nombre max de messages par push
+MAX_IMAGES = 4              # images par message (galerie)
+MAX_IMAGE_MESSAGES = 5      # nombre max de messages d'images (5 × 4 = 20 images)
+MAX_LINES = 25              # lignes listées par section avant « et N autres »
+MAX_DESC = 3800             # taille max d'une description (limite Discord : 4096)
+MAX_MESSAGES = 10           # garde-fou anti-spam : nombre max de messages par push
 
 LUA_RE = re.compile(r"^script/(?:.+/)?c(\d+)\.lua$")
 PIC_RE = re.compile(r"^pics/(\d+)\.(?:jpe?g|png)$", re.IGNORECASE)
@@ -181,7 +182,8 @@ def build_embeds(changes, names):
     # Images à afficher : d'abord celles des nouvelles cartes, puis les autres
     ordered_ids = [i for i in sorted(new_cards) if i in new_pics]
     ordered_ids += [i for i in sorted(new_pics) if i not in new_cards]
-    shown = ordered_ids[:MAX_IMAGES]
+    shown = ordered_ids[:MAX_IMAGES * MAX_IMAGE_MESSAGES]
+    batches = [shown[i:i + MAX_IMAGES] for i in range(0, len(shown), MAX_IMAGES)]
 
     url = overview_url()
     chunks = chunk_text("\n\n".join(sections))
@@ -203,10 +205,10 @@ def build_embeds(changes, names):
         main["footer"] = {"text": f"par {ACTOR}"}
 
     first = [main]
-    if shown:
-        main["image"] = {"url": raw_url(new_pics[shown[0]])}
+    if batches:
+        main["image"] = {"url": raw_url(new_pics[batches[0][0]])}
         # Même `url` que l'embed principal → Discord les regroupe en galerie
-        for pic_id in shown[1:]:
+        for pic_id in batches[0][1:]:
             first.append({"url": url, "image": {"url": raw_url(new_pics[pic_id])}})
 
     messages = [first]
@@ -217,6 +219,14 @@ def build_embeds(changes, names):
             "description": chunk,
             "color": 0x5865F2,
         }])
+
+    # Un message de galerie par lot d'images supplémentaire
+    for batch in batches[1:]:
+        messages.append([
+            {"url": url, "image": {"url": raw_url(new_pics[pic_id])}}
+            for pic_id in batch
+        ])
+
     return messages
 
 
