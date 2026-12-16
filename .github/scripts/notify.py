@@ -30,11 +30,11 @@ ACTOR = os.environ.get("GITHUB_ACTOR", "")
 BRANCH = os.environ.get("GITHUB_REF_NAME", "main")
 PING = os.environ.get("PING", "")
 
-MAX_IMAGES = 4              # images par message (galerie)
-MAX_IMAGE_MESSAGES = 7      # nombre max de messages d'images (7 × 4 = 28 images)
+MAX_IMAGES = 9              # vignettes par message (+ l'embed principal = 10 embeds max)
+MAX_IMAGE_MESSAGES = 5      # nombre max de messages de vignettes (5 × 9 = 45 images)
 MAX_LINES = 25              # lignes listées par section avant « et N autres »
 MAX_DESC = 3800             # taille max d'une description (limite Discord : 4096)
-MAX_MESSAGES = 10           # nombre max de messages de texte (les galeries sont comptées à part)
+MAX_MESSAGES = 10           # nombre max de messages de texte (les vignettes sont comptées à part)
 
 LUA_RE = re.compile(r"^script/(?:.+/)?c(\d+)\.lua$")
 PIC_RE = re.compile(r"^pics/(\d+)\.(?:jpe?g|png)$", re.IGNORECASE)
@@ -194,6 +194,20 @@ def build_embeds(changes, names):
     shown = ordered_ids[:MAX_IMAGES * MAX_IMAGE_MESSAGES]
     batches = [shown[i:i + MAX_IMAGES] for i in range(0, len(shown), MAX_IMAGES)]
 
+    def thumb_embed(pic_id):
+        """Un embed par image : titre cliquable (image en grand) + vignette."""
+        path = new_pics[pic_id]
+        name = names.get(pic_id)
+        embed = {
+            "title": f"{name} ({pic_id})" if name else str(pic_id),
+            "url": raw_url(path),               # clic sur le titre = image en grand
+            "color": 0x5865F2,
+            "thumbnail": {"url": raw_url(path)},
+        }
+        if pic_id in updated_ids:
+            embed["description"] = "🔄 image remplacée"
+        return embed
+
     url = overview_url()
     chunks = chunk_text("\n\n".join(sections))
 
@@ -204,21 +218,18 @@ def build_embeds(changes, names):
     total = len(chunks)
     suffix = f" (1/{total})" if total > 1 else ""
 
-    main = {
+    head = {
         "title": f"Nouveautés sur {BRANCH}{suffix}",
         "url": url,
         "description": chunks[0],
         "color": 0x5865F2,
     }
     if ACTOR:
-        main["footer"] = {"text": f"par {ACTOR}"}
+        head["footer"] = {"text": f"par {ACTOR}"}
 
-    first = [main]
+    first = [head]
     if batches:
-        main["image"] = {"url": raw_url(new_pics[batches[0][0]])}
-        # Même `url` que l'embed principal → Discord les regroupe en galerie
-        for pic_id in batches[0][1:]:
-            first.append({"url": url, "image": {"url": raw_url(new_pics[pic_id])}})
+        first += [thumb_embed(i) for i in batches[0]]
 
     messages = [first]
     for n, chunk in enumerate(chunks[1:], start=2):
@@ -229,12 +240,9 @@ def build_embeds(changes, names):
             "color": 0x5865F2,
         }])
 
-    # Un message de galerie par lot d'images supplémentaire
+    # Un message de vignettes par lot d'images supplémentaire
     for batch in batches[1:]:
-        messages.append([
-            {"url": url, "image": {"url": raw_url(new_pics[pic_id])}}
-            for pic_id in batch
-        ])
+        messages.append([thumb_embed(i) for i in batch])
 
     return messages
 
