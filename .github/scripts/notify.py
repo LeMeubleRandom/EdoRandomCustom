@@ -31,7 +31,7 @@ BRANCH = os.environ.get("GITHUB_REF_NAME", "main")
 PING = os.environ.get("PING", "")
 
 MAX_IMAGES = 4              # images par message (galerie)
-MAX_IMAGE_MESSAGES = 5      # nombre max de messages d'images (5 × 4 = 20 images)
+MAX_IMAGE_MESSAGES = 7      # nombre max de messages d'images (7 × 4 = 28 images)
 MAX_LINES = 25              # lignes listées par section avant « et N autres »
 MAX_DESC = 3800             # taille max d'une description (limite Discord : 4096)
 MAX_MESSAGES = 10           # nombre max de messages de texte (les galeries sont comptées à part)
