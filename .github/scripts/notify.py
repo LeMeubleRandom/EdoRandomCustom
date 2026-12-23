@@ -29,7 +29,7 @@ SHA = os.environ.get("GITHUB_SHA", "HEAD")
 BEFORE = os.environ.get("BEFORE", "")
 ACTOR = os.environ.get("GITHUB_ACTOR", "")
 BRANCH = os.environ.get("GITHUB_REF_NAME", "main")
-PING = os.environ.get("PING", "")
+PING = "" #os.environ.get("PING", "")
 PING_2 = ""
 
 MAX_IMAGES = 3              # images par message (galerie)
