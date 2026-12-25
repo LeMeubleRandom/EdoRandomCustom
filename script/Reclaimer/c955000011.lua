@@ -67,14 +67,14 @@ end
 function s.sptg(e,tp,eg,ep,ev,re,r,rp,chk)
 	local c=e:GetHandler()
 	if chk==0 then return Duel.GetLocationCount(tp,LOCATION_MZONE)>0
-		and Duel.IsPlayerCanSpecialSummonMonster(tp,id,SET_RECRUIT,TYPE_MONSTER|TYPE_NORMAL,0,1500,4,RACE_ZOMBIE,ATTRIBUTE_EARTH) end
+		and Duel.IsPlayerCanSpecialSummonMonster(tp,id,SET_RECRUIT,TYPE_MONSTER|TYPE_NORMAL,0,1500,1,RACE_ZOMBIE,ATTRIBUTE_EARTH) end
 	Duel.SetOperationInfo(0,CATEGORY_SPECIAL_SUMMON,c,1,tp,0)
 end
 function s.spop(e,tp,eg,ep,ev,re,r,rp)
 	local c=e:GetHandler()
 	if Duel.GetLocationCount(tp,LOCATION_MZONE)<=0 or not c:IsRelateToEffect(e)
-		or not Duel.IsPlayerCanSpecialSummonMonster(tp,id,SET_RECRUIT,TYPE_MONSTER|TYPE_NORMAL,0,1500,4,RACE_ZOMBIE,ATTRIBUTE_EARTH) then return end
-	c:AddMonsterAttribute(TYPE_NORMAL,ATTRIBUTE_EARTH,RACE_ZOMBIE,4,0,1500)
+		or not Duel.IsPlayerCanSpecialSummonMonster(tp,id,SET_RECRUIT,TYPE_MONSTER|TYPE_NORMAL,0,1500,1,RACE_ZOMBIE,ATTRIBUTE_EARTH) then return end
+	c:AddMonsterAttribute(TYPE_NORMAL,ATTRIBUTE_EARTH,RACE_ZOMBIE,1,0,1500)
 	if Duel.SpecialSummonStep(c,0,tp,tp,true,false,POS_FACEUP) then
 		c:AddMonsterAttributeComplete()
 		--Banish it when it leaves the field
