@@ -28,6 +28,9 @@ function s.initial_effect(c)
 	c:RegisterEffect(e2)
 end
 s.listed_names={CARD_INFESTED_RECRUITS}
+function s.spfilter(c)
+	return c:IsFaceup() and c:IsLink(1) and c:IsAttack(2000)
+end
 function s.fcheck(tp,sg,fc)
 	return sg:FilterCount(Card.IsControler,nil,1-tp)<=1
 end
@@ -59,7 +62,7 @@ function s.fusop(e,tp,eg,ep,ev,re,r,rp)
 	Fusion.SummonEffOP(params)(e,tp,eg,ep,ev,re,r,rp)
 end
 function s.spcon(e,tp,eg,ep,ev,re,r,rp)
-	return Duel.IsExistingMatchingCard(aux.FaceupFilter(c:IsLink(1) and c:IsAttack(2000)),tp,LOCATION_MZONE,0,1,nil)
+	return Duel.IsExistingMatchingCard(s.spfilter,tp,LOCATION_MZONE,0,1,nil)
 end
 function s.sptg(e,tp,eg,ep,ev,re,r,rp,chk)
 	local c=e:GetHandler()
@@ -79,16 +82,6 @@ function s.spop(e,tp,eg,ep,ev,re,r,rp)
             e1:SetReset(RESET_EVENT|RESETS_REDIRECT)
             e1:SetValue(LOCATION_REMOVED)
             c:RegisterEffect(e1,true)
-
-			if Duel.IsExistingMatchingCard(s.syncfilter,tp,LOCATION_EXTRA,0,1,nil,e:GetHandler()) and Duel.SelectYesNo(tp,aux.Stringid(id,2)) then
-				Duel.Hint(HINT_SELECTMSG,tp,HINTMSG_SPSUMMON)
-				local g=Duel.GetMatchingGroup(s.syncfilter,tp,LOCATION_EXTRA,0,nil,c)
-				if #g>0 then
-					Duel.Hint(HINT_SELECTMSG,tp,HINTMSG_SPSUMMON)
-					local sg=g:Select(tp,1,1,nil)
-					Duel.SynchroSummon(tp,sg:GetFirst(),c)
-				end
-			end
         end
 	end
 end
